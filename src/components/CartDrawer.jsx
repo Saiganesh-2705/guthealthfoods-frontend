@@ -19,6 +19,7 @@ export default function CartDrawer() {
   const [placing, setPlacing] = useState(false);
   const [error, setError] = useState('');
   const [orderId, setOrderId] = useState('');
+  const [lastOrderSummary, setLastOrderSummary] = useState(null);
 
   // Lock scroll + Esc to close
   useEffect(() => {
@@ -59,6 +60,7 @@ export default function CartDrawer() {
         items: items.map((i) => ({ productId: i.productId, variantId: i.variantId, quantity: i.quantity })),
       });
       setOrderId(res.orderId);
+      setLastOrderSummary({ items: [...items], customer, total });
       clear();
       setStep('done');
     } catch (err) {
@@ -113,7 +115,17 @@ export default function CartDrawer() {
                 <p className="text-sm text-roast/80">Your order ID is</p>
                 <p className="rounded-xl bg-forest px-5 py-2 font-display text-xl font-bold tracking-wide text-gold">{orderId}</p>
                 <p className="max-w-xs text-sm text-roast/80">We will call or WhatsApp you shortly to confirm delivery. Please keep this ID handy.</p>
-                <button onClick={close} className="btn-green mt-2">Continue shopping</button>
+                {lastOrderSummary && (
+                  <a
+                    href={`${buildWhatsAppOrderUrl(lastOrderSummary.items, lastOrderSummary.customer)}%0AOrder%20ID%3A%20${encodeURIComponent(orderId)}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="btn w-full max-w-xs bg-[#25D366] text-white hover:brightness-95"
+                  >
+                    <MessageCircle className="h-5 w-5" /> Share Order on WhatsApp
+                  </a>
+                )}
+                <button onClick={close} className="btn-green mt-1">Continue shopping</button>
               </div>
             ) : items.length === 0 ? (
               <div className="flex flex-1 flex-col items-center justify-center gap-3 p-8 text-center">

@@ -54,8 +54,8 @@ export default function ProductBrowser({ initialCategory = 'all', featuredOnly =
       </div>
 
       {loading && (
-        <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3" aria-busy>
-          {Array.from({ length: 6 }).map((_, i) => <div key={i} className="h-96 animate-pulse rounded-3xl bg-forest/5" />)}
+        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4" aria-busy>
+          {Array.from({ length: 8 }).map((_, i) => <div key={i} className="h-[460px] animate-pulse rounded-2xl bg-forest/5" />)}
         </div>
       )}
 
@@ -68,17 +68,17 @@ export default function ProductBrowser({ initialCategory = 'all', featuredOnly =
       )}
 
       {!loading && !error && (
-        <motion.div layout className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+        <motion.div layout className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           <AnimatePresence mode="popLayout">
             {visible.map((p, i) => (
               <motion.div
                 key={p._id}
                 layout
-                initial={{ opacity: 0, y: 30 }}
+                initial={{ opacity: 0, y: 24 }}
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true, margin: '-40px' }}
-                exit={{ opacity: 0, scale: 0.92 }}
-                transition={{ duration: 0.45, delay: (i % 3) * 0.08 }}
+                exit={{ opacity: 0, scale: 0.94 }}
+                transition={{ duration: 0.4, delay: (i % 4) * 0.05 }}
               >
                 <ProductCard product={p} onOpen={setSelected} />
               </motion.div>

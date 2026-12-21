@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
-import { Check, Minus, Plus, ShoppingBag, X } from 'lucide-react';
-import ProductImage from './ProductImage';
+import { Check, MessageCircle, Minus, Plus, ShoppingBag, X } from 'lucide-react';
+import PouchMockup from './PouchMockup';
 import { formatPrice } from '../lib/config';
+import { buildWhatsAppOrderUrl } from '../lib/whatsapp';
 import { useCart } from '../store/cartStore';
 import { flyToCart } from '../store/flightStore';
 
@@ -64,15 +65,15 @@ export default function ProductModal({ product, onClose }) {
 
         {/* Image with hover zoom */}
         <div
-          className="relative aspect-square cursor-zoom-in overflow-hidden bg-cream-warm md:aspect-auto md:min-h-[460px]"
+          className="relative aspect-square cursor-zoom-in overflow-hidden bg-white md:aspect-auto md:min-h-[460px]"
           onMouseMove={onMove}
           onMouseLeave={() => setZoom(null)}
         >
-          <ProductImage
+          <PouchMockup
             product={product}
-            lazy={false}
+            weightLabel={variant.label}
             className="transition-transform duration-200"
-            style={zoom ? { transform: 'scale(2)', transformOrigin: `${zoom.x}% ${zoom.y}%` } : undefined}
+            style={zoom ? { transform: 'scale(1.8)', transformOrigin: `${zoom.x}% ${zoom.y}%` } : undefined}
           />
         </div>
 
@@ -119,16 +120,31 @@ export default function ProductModal({ product, onClose }) {
             </div>
           </div>
 
-          <div className="mt-auto flex flex-wrap items-center gap-4 pt-2">
-            <div className="flex items-center rounded-full border-2 border-roast/20 bg-white">
-              <button aria-label="Decrease quantity" onClick={() => setQty((q) => Math.max(1, q - 1))} className="grid h-10 w-10 place-items-center"><Minus className="h-4 w-4" /></button>
-              <span className="w-8 text-center font-semibold" aria-live="polite">{qty}</span>
-              <button aria-label="Increase quantity" onClick={() => setQty((q) => Math.min(50, q + 1))} className="grid h-10 w-10 place-items-center"><Plus className="h-4 w-4" /></button>
+          <div className="mt-auto space-y-2.5 pt-2">
+            <div className="flex flex-wrap items-center gap-3">
+              <div className="flex items-center rounded-full border-2 border-roast/20 bg-white">
+                <button aria-label="Decrease quantity" onClick={() => setQty((q) => Math.max(1, q - 1))} className="grid h-10 w-10 place-items-center"><Minus className="h-4 w-4" /></button>
+                <span className="w-8 text-center font-semibold" aria-live="polite">{qty}</span>
+                <button aria-label="Increase quantity" onClick={() => setQty((q) => Math.min(50, q + 1))} className="grid h-10 w-10 place-items-center"><Plus className="h-4 w-4" /></button>
+              </div>
+              <button ref={btnRef} onClick={handleAdd} disabled={variant.stock < 1} className="btn-gold flex-1">
+                <ShoppingBag className="h-5 w-5" />
+                {variant.stock < 1 ? 'Sold out' : `Add to Cart · ${formatPrice(variant.price * qty)}`}
+              </button>
             </div>
-            <button ref={btnRef} onClick={handleAdd} disabled={variant.stock < 1} className="btn-gold flex-1">
-              <ShoppingBag className="h-5 w-5" />
-              {variant.stock < 1 ? 'Sold out' : `Add to Cart · ${formatPrice(variant.price * qty)}`}
-            </button>
+            {variant.stock > 0 && (
+              <a
+                href={buildWhatsAppOrderUrl([
+                  { name: product.name, variantLabel: variant.label, price: variant.price, quantity: qty },
+                ])}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn w-full bg-[#25D366] !py-2.5 text-sm text-white hover:brightness-95"
+              >
+                <MessageCircle className="h-4 w-4" />
+                Order {qty} pouch{qty > 1 ? 'es' : ''} on WhatsApp
+              </a>
+            )}
           </div>
         </div>
       </motion.div>
