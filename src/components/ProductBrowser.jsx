@@ -12,7 +12,8 @@ export default function ProductBrowser({ initialCategory = 'all', featuredOnly =
   const [selected, setSelected] = useState(null);
 
   const visible = useMemo(() => {
-    let list = category === 'all' ? products : products.filter((p) => p.category === category);
+    const safe = Array.isArray(products) ? products : [];
+    let list = category === 'all' ? safe : safe.filter((p) => p.category === category);
     if (featuredOnly && category === 'all') {
       const f = list.filter((p) => p.featured);
       list = f.length ? f : list;

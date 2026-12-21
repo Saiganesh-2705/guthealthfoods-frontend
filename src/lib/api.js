@@ -4,17 +4,27 @@ const TOKEN_KEY = 'ghf-admin-token';
 export const getToken = () => localStorage.getItem(TOKEN_KEY);
 export const setToken = (t) => (t ? localStorage.setItem(TOKEN_KEY, t) : localStorage.removeItem(TOKEN_KEY));
 
+const BASE_URL = (API_URL || '').replace(/\/+$/, '');
+
 // Thin fetch wrapper: JSON in/out, attaches the admin token, throws readable errors.
 async function request(path, { method = 'GET', body, auth = false, form } = {}) {
   const headers = {};
   if (auth && getToken()) headers.Authorization = `Bearer ${getToken()}`;
   if (body) headers['Content-Type'] = 'application/json';
 
-  const res = await fetch(`${API_URL}/api${path}`, {
+  const res = await fetch(`${BASE_URL}/api${path}`, {
     method,
     headers,
     body: form || (body ? JSON.stringify(body) : undefined),
   });
+  const contentType = res.headers.get('content-type') || '';
+  if (!contentType.includes('application/json')) {
+    const err = new Error(
+      `API endpoint returned non-JSON (${res.status}). Check that VITE_API_URL points to your backend server.`
+    );
+    err.status = res.status;
+    throw err;
+  }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     const err = new Error(data.message || `Request failed (${res.status})`);
@@ -49,4 +59,4 @@ export const api = {
 };
 
 // Product images may be a relative /uploads path (served by the API) or a full URL.
-export const imageSrc = (src) => (!src ? '' : src.startsWith('/uploads') ? `${API_URL}${src}` : src);
+export const imageSrc = (src) => (!src ? '' : src.startsWith('/uploads') ? `${BASE_URL}${src}` : src);

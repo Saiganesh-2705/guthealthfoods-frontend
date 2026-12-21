@@ -10,8 +10,13 @@ export function useProducts() {
     setLoading(true);
     setError('');
     try {
-      setProducts(await api.products());
+      const data = await api.products();
+      if (!Array.isArray(data)) {
+        throw new Error('Unexpected products response from API. Check VITE_API_URL.');
+      }
+      setProducts(data);
     } catch (e) {
+      setProducts([]);
       setError(e.message || 'Could not load products');
     } finally {
       setLoading(false);
