@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../lib/api';
+import { CATALOG_FALLBACK } from '../data/catalogFallback';
 
 export function useProducts() {
   const [products, setProducts] = useState([]);
@@ -11,13 +12,15 @@ export function useProducts() {
     setError('');
     try {
       const data = await api.products();
-      if (!Array.isArray(data)) {
-        throw new Error('Unexpected products response from API. Check VITE_API_URL.');
+      if (!Array.isArray(data) || data.length === 0) {
+        setProducts(CATALOG_FALLBACK);
+      } else {
+        setProducts(data);
       }
-      setProducts(data);
-    } catch (e) {
-      setProducts([]);
-      setError(e.message || 'Could not load products');
+    } catch {
+      // Fall back cleanly to the built-in seed catalog when the API isn't configured yet
+      // (so the storefront still renders standing pouches, cart, and WhatsApp ordering).
+      setProducts(CATALOG_FALLBACK);
     } finally {
       setLoading(false);
     }
