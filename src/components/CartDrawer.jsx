@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
@@ -11,7 +11,7 @@ import {
   Truck,
   X,
 } from 'lucide-react';
-import PouchMockup from './PouchMockup';
+import ProductImage from './ProductImage';
 import CheckoutModal from './CheckoutModal';
 import PaymentModal from './PaymentModal';
 import { CHECKOUT_CONFIG, formatPrice } from '../lib/config';
@@ -24,8 +24,11 @@ import { useCart } from '../store/cartStore';
 export default function CartDrawer() {
   const { items, isOpen, close, setQuantity, remove, switchVariant, clear } = useCart();
   const [pincode, setPincode] = useState('');
+  const [pincodeError, setPincodeError] = useState('');
   const [stage, setStage] = useState('none'); // none | checkout | payment
+  const [checkoutResetKey, setCheckoutResetKey] = useState(0);
   const [checkoutData, setCheckoutData] = useState({ customer: null, summary: null });
+  const pinRef = useRef(null);
 
   const summary = calcOrderTotals(items, pincode);
   const progressPct = Math.min(
@@ -49,6 +52,13 @@ export default function CartDrawer() {
   }, [isOpen, stage, close]);
 
   const openCheckout = () => {
+    const clean = pincode.replace(/\D/g, '');
+    if (clean.length !== 6) {
+      setPincodeError('Please enter a valid 6-digit delivery pincode to proceed.');
+      pinRef.current?.focus();
+      return;
+    }
+    setPincodeError('');
     setStage('checkout');
   };
 
@@ -57,8 +67,21 @@ export default function CartDrawer() {
     setStage('payment');
   };
 
+  const resetCheckoutState = () => {
+    setPincode('');
+    setPincodeError('');
+    setCheckoutData({ customer: null, summary: null });
+    setCheckoutResetKey((k) => k + 1);
+  };
+
+  const handleClearCart = () => {
+    clear();
+    resetCheckoutState();
+  };
+
   const handleOrderComplete = () => {
     clear();
+    resetCheckoutState();
   };
 
   const closeAllModals = () => {
@@ -154,9 +177,8 @@ export default function CartDrawer() {
                           className="flex gap-3 rounded-2xl border border-roast/10 bg-[#FBF9F4] p-3"
                         >
                           <div className="h-20 w-20 shrink-0 overflow-hidden rounded-xl bg-white ring-1 ring-forest/5">
-                            <PouchMockup
+                            <ProductImage
                               product={{ name: i.name, image: i.image, category: i.category }}
-                              weightLabel={i.variantLabel}
                             />
                           </div>
 
@@ -237,15 +259,30 @@ export default function CartDrawer() {
                         Delivery Pincode <span className="text-[#C45328]">*</span>
                       </label>
                       <input
+                        ref={pinRef}
                         id="cart-pincode"
                         type="text"
                         inputMode="numeric"
                         maxLength={6}
                         value={pincode}
-                        onChange={(e) => setPincode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                        onChange={(e) => {
+                          const digits = e.target.value.replace(/\D/g, '').slice(0, 6);
+                          setPincode(digits);
+                          if (pincodeError && digits.length === 6) setPincodeError('');
+                        }}
                         placeholder="Enter 6-digit pincode"
-                        className="input !py-2 text-xs"
+                        aria-invalid={!!pincodeError}
+                        className={`input !py-2 text-xs ${
+                          pincodeError
+                            ? '!border-red-500 ring-2 ring-red-100 focus:!border-red-500 focus:!ring-red-200'
+                            : ''
+                        }`}
                       />
+                      {pincodeError && (
+                        <p role="alert" className="mt-1 text-[11px] font-semibold text-red-600">
+                          {pincodeError}
+                        </p>
+                      )}
                     </div>
 
                     <dl className="space-y-1 text-xs text-roast/80">
@@ -288,7 +325,11 @@ export default function CartDrawer() {
                     <button
                       type="button"
                       onClick={openCheckout}
-                      className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#2E7D32] font-display text-sm font-bold text-white shadow-sm transition hover:bg-[#1E5C22]"
+                      className={`flex h-11 w-full items-center justify-center gap-2 rounded-xl font-display text-sm font-bold text-white shadow-sm transition ${
+                        pincode.length === 6
+                          ? 'bg-[#2E7D32] hover:bg-[#1E5C22]'
+                          : 'bg-[#2E7D32]/65 hover:bg-[#2E7D32]'
+                      }`}
                     >
                       <CreditCard className="h-4 w-4" />
                       Proceed to Checkout
@@ -296,7 +337,7 @@ export default function CartDrawer() {
 
                     <button
                       type="button"
-                      onClick={clear}
+                      onClick={handleClearCart}
                       className="flex h-9 w-full items-center justify-center gap-1.5 rounded-xl border border-roast/20 bg-white text-xs font-semibold text-roast/80 transition hover:border-red-300 hover:bg-red-50 hover:text-red-700"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
@@ -311,6 +352,7 @@ export default function CartDrawer() {
       </AnimatePresence>
 
       <CheckoutModal
+        key={checkoutResetKey}
         isOpen={stage === 'checkout'}
         onClose={() => setStage('none')}
         items={items}

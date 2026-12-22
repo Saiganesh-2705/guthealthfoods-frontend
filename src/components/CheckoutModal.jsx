@@ -16,6 +16,16 @@ import {
 } from '../lib/checkout';
 import { buildWhatsAppOrderUrl } from '../lib/whatsapp';
 
+const EMPTY_FORM = {
+  name: '',
+  phone: '',
+  email: '',
+  address: '',
+  pincode: '',
+  city: '',
+  state: '',
+};
+
 // Sleek 2-column centered Checkout Modal inspired by saraswathicashews.com,
 // fully responsive with auto-detected Indian state, GST (5%), weight & delivery breakdown.
 export default function CheckoutModal({
@@ -26,24 +36,18 @@ export default function CheckoutModal({
   onProceedToPayment,
 }) {
   const [form, setForm] = useState({
-    name: '',
-    phone: '',
-    email: '',
-    address: '',
+    ...EMPTY_FORM,
     pincode: initialPincode,
-    city: '',
     state: detectStateFromPincode(initialPincode) || '',
   });
   const [error, setError] = useState('');
 
   useEffect(() => {
-    if (initialPincode) {
-      setForm((prev) => ({
-        ...prev,
-        pincode: initialPincode,
-        state: prev.state || detectStateFromPincode(initialPincode),
-      }));
-    }
+    setForm((prev) => ({
+      ...prev,
+      pincode: initialPincode,
+      state: detectStateFromPincode(initialPincode) || prev.state,
+    }));
   }, [initialPincode]);
 
   useEffect(() => {
@@ -119,14 +123,26 @@ export default function CheckoutModal({
                   Complete your order securely with UPI, Cards, Netbanking, Wallet or COD.
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={onClose}
-                aria-label="Close checkout"
-                className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-cream-warm text-forest-dark transition hover:bg-forest/10"
-              >
-                <X className="h-4 w-4" />
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setForm({ ...EMPTY_FORM });
+                    setError('');
+                  }}
+                  className="rounded-lg px-2.5 py-1.5 text-xs font-semibold text-roast/70 transition hover:bg-cream-warm hover:text-forest-dark"
+                >
+                  Clear form
+                </button>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  aria-label="Close checkout"
+                  className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-cream-warm text-forest-dark transition hover:bg-forest/10"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
             </div>
 
             <form onSubmit={handlePayOnline} className="p-5 sm:p-7" noValidate>
