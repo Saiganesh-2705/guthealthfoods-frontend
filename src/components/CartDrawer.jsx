@@ -1,30 +1,44 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ArrowLeft, CheckCircle2, Loader2, MessageCircle, Minus, Plus, ShoppingBag, Trash2, X } from 'lucide-react';
-import ProductImage from './ProductImage';
-import { formatPrice } from '../lib/config';
-import { api } from '../lib/api';
-import { buildWhatsAppOrderUrl } from '../lib/whatsapp';
+import {
+  CreditCard,
+  Info,
+  Minus,
+  Plus,
+  ShoppingBag,
+  Trash2,
+  Truck,
+  X,
+} from 'lucide-react';
+import PouchMockup from './PouchMockup';
+import CheckoutModal from './CheckoutModal';
+import PaymentModal from './PaymentModal';
+import { CHECKOUT_CONFIG, formatPrice } from '../lib/config';
+import { calcOrderTotals } from '../lib/checkout';
 import { useCart } from '../store/cartStore';
 
-const EMPTY_FORM = { name: '', phone: '', email: '', address: '', city: '', pincode: '', paymentMethod: 'COD' };
-
+// Upgraded Cart Drawer matching saraswathicashews.com:
+// standing pouch thumbnails, Delivery Pincode input, Total Weight, GST (5%),
+// Delivery Charge, free-shipping progress bar, Proceed to Checkout modal & Payment Options modal.
 export default function CartDrawer() {
   const { items, isOpen, close, setQuantity, remove, switchVariant, clear } = useCart();
-  const total = items.reduce((n, i) => n + i.price * i.quantity, 0);
+  const [pincode, setPincode] = useState('');
+  const [stage, setStage] = useState('none'); // none | checkout | payment
+  const [checkoutData, setCheckoutData] = useState({ customer: null, summary: null });
 
-  const [step, setStep] = useState('cart'); // cart | details | done
-  const [form, setForm] = useState(EMPTY_FORM);
-  const [placing, setPlacing] = useState(false);
-  const [error, setError] = useState('');
-  const [orderId, setOrderId] = useState('');
-  const [lastOrderSummary, setLastOrderSummary] = useState(null);
+  const summary = calcOrderTotals(items, pincode);
+  const progressPct = Math.min(
+    100,
+    Math.round((summary.subtotal / CHECKOUT_CONFIG.freeShippingThreshold) * 100)
+  );
 
-  // Lock scroll + Esc to close
+  // Lock page scroll + Esc to close drawer when no nested modal is open
   useEffect(() => {
     if (!isOpen) return;
-    const onKey = (e) => e.key === 'Escape' && close();
+    const onKey = (e) => {
+      if (e.key === 'Escape' && stage === 'none') close();
+    };
     document.addEventListener('keydown', onKey);
     const prev = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
@@ -32,214 +46,287 @@ export default function CartDrawer() {
       document.removeEventListener('keydown', onKey);
       document.body.style.overflow = prev;
     };
-  }, [isOpen, close]);
+  }, [isOpen, stage, close]);
 
-  // Reset the flow shortly after the drawer closes.
-  useEffect(() => {
-    if (isOpen) return;
-    const t = setTimeout(() => {
-      if (step === 'done') clear();
-      setStep('cart');
-      setError('');
-    }, 300);
-    return () => clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen]);
+  const openCheckout = () => {
+    setStage('checkout');
+  };
 
-  const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
+  const handleProceedToPayment = (customer, computedSummary) => {
+    setCheckoutData({ customer, summary: computedSummary });
+    setStage('payment');
+  };
 
-  const placeOrder = async (e) => {
-    e.preventDefault();
-    setPlacing(true);
-    setError('');
-    try {
-      const { paymentMethod, ...customer } = form;
-      const res = await api.placeOrder({
-        customer,
-        paymentMethod,
-        items: items.map((i) => ({ productId: i.productId, variantId: i.variantId, quantity: i.quantity })),
-      });
-      setOrderId(res.orderId);
-      setLastOrderSummary({ items: [...items], customer, total });
-      clear();
-      setStep('done');
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setPlacing(false);
-    }
+  const handleOrderComplete = () => {
+    clear();
+  };
+
+  const closeAllModals = () => {
+    setStage('none');
+    close();
   };
 
   return (
-    <AnimatePresence>
-      {isOpen && (
-        <>
-          <motion.div
-            key="overlay"
-            className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={close}
-          />
-          <motion.aside
-            key="panel"
-            role="dialog"
-            aria-modal="true"
-            aria-label="Shopping cart"
-            className="fixed inset-y-0 right-0 z-[60] flex w-full max-w-md flex-col bg-cream shadow-2xl"
-            initial={{ x: '100%' }}
-            animate={{ x: 0 }}
-            exit={{ x: '100%' }}
-            transition={{ type: 'spring', stiffness: 280, damping: 32 }}
-          >
-            <header className="flex items-center justify-between border-b border-roast/10 px-5 py-4">
-              {step === 'details' ? (
-                <button onClick={() => setStep('cart')} className="flex items-center gap-2 font-display font-bold text-forest-dark">
-                  <ArrowLeft className="h-5 w-5" /> Delivery details
+    <>
+      <AnimatePresence>
+        {isOpen && (
+          <>
+            <motion.div
+              key="overlay"
+              className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={close}
+            />
+            <motion.aside
+              key="panel"
+              role="dialog"
+              aria-modal="true"
+              aria-label="Shopping cart"
+              className="fixed inset-y-0 right-0 z-[60] flex w-full max-w-md flex-col bg-white shadow-2xl"
+              initial={{ x: '100%' }}
+              animate={{ x: 0 }}
+              exit={{ x: '100%' }}
+              transition={{ type: 'spring', stiffness: 280, damping: 32 }}
+            >
+              {/* Header */}
+              <header className="flex items-center justify-between border-b border-roast/10 px-5 py-4">
+                <h2 className="flex items-center gap-2 font-display text-lg font-extrabold text-[#1E5C22]">
+                  <ShoppingBag className="h-5 w-5" /> Your Cart
+                </h2>
+                <button
+                  type="button"
+                  onClick={close}
+                  aria-label="Close cart"
+                  className="grid h-9 w-9 place-items-center rounded-full bg-cream-warm text-forest-dark transition hover:bg-forest/10"
+                >
+                  <X className="h-4 w-4" />
                 </button>
-              ) : (
-                <h2 className="flex items-center gap-2 text-xl font-bold"><ShoppingBag className="h-5 w-5" /> Your cart</h2>
-              )}
-              <button onClick={close} aria-label="Close cart" className="grid h-9 w-9 place-items-center rounded-full hover:bg-roast/10">
-                <X className="h-5 w-5" />
-              </button>
-            </header>
+              </header>
 
-            {step === 'done' ? (
-              <div className="flex flex-1 flex-col items-center justify-center gap-4 p-8 text-center">
-                <motion.div initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ type: 'spring', stiffness: 300, damping: 14 }}>
-                  <CheckCircle2 className="h-20 w-20 text-forest" />
-                </motion.div>
-                <h3 className="text-2xl font-extrabold">Order placed!</h3>
-                <p className="text-sm text-roast/80">Your order ID is</p>
-                <p className="rounded-xl bg-forest px-5 py-2 font-display text-xl font-bold tracking-wide text-gold">{orderId}</p>
-                <p className="max-w-xs text-sm text-roast/80">We will call or WhatsApp you shortly to confirm delivery. Please keep this ID handy.</p>
-                {lastOrderSummary && (
-                  <a
-                    href={`${buildWhatsAppOrderUrl(lastOrderSummary.items, lastOrderSummary.customer)}%0AOrder%20ID%3A%20${encodeURIComponent(orderId)}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="btn w-full max-w-xs bg-[#25D366] text-white hover:brightness-95"
-                  >
-                    <MessageCircle className="h-5 w-5" /> Share Order on WhatsApp
-                  </a>
-                )}
-                <button onClick={close} className="btn-green mt-1">Continue shopping</button>
-              </div>
-            ) : items.length === 0 ? (
-              <div className="flex flex-1 flex-col items-center justify-center gap-3 p-8 text-center">
-                <ShoppingBag className="h-14 w-14 text-roast/30" />
-                <p className="font-display text-lg font-semibold">Your cart is empty</p>
-                <p className="text-sm text-roast/70">Add a few roasted goodies and they will show up here.</p>
-                <Link to="/shop" onClick={close} className="btn-green mt-2">Browse products</Link>
-              </div>
-            ) : step === 'cart' ? (
-              <>
-                <ul className="flex-1 space-y-3 overflow-y-auto p-4">
-                  <AnimatePresence initial={false}>
-                    {items.map((i) => (
-                      <motion.li
-                        key={i.key}
-                        layout
-                        initial={{ opacity: 0, x: 40 }}
-                        animate={{ opacity: 1, x: 0 }}
-                        exit={{ opacity: 0, x: 40, height: 0, marginBottom: 0 }}
-                        className="flex gap-3 rounded-2xl bg-white p-3 shadow-soft"
-                      >
-                        <div className="h-20 w-20 shrink-0 overflow-hidden rounded-xl">
-                          <ProductImage product={{ name: i.name, image: i.image, category: i.category }} />
-                        </div>
-                        <div className="flex min-w-0 flex-1 flex-col">
-                          <div className="flex items-start justify-between gap-2">
-                            <p className="font-display text-sm font-bold leading-tight text-forest-dark">{i.name}</p>
-                            <button onClick={() => remove(i.key)} aria-label={`Remove ${i.name}`} className="text-roast/50 hover:text-red-600">
-                              <Trash2 className="h-4 w-4" />
-                            </button>
-                          </div>
-
-                          {/* Live weight switching */}
-                          <select
-                            value={i.variantId}
-                            onChange={(e) => switchVariant(i.key, e.target.value)}
-                            aria-label={`Pack size for ${i.name}`}
-                            className="mt-1.5 w-fit rounded-lg border border-roast/20 bg-cream px-2 py-1 text-xs font-semibold"
-                          >
-                            {i.variants.map((v) => (
-                              <option key={v._id} value={v._id}>{v.label} — {formatPrice(v.price)}</option>
-                            ))}
-                          </select>
-
-                          <div className="mt-auto flex items-center justify-between pt-2">
-                            <div className="flex items-center rounded-full border border-roast/20">
-                              <button aria-label="Decrease" onClick={() => setQuantity(i.key, i.quantity - 1)} className="grid h-7 w-7 place-items-center"><Minus className="h-3.5 w-3.5" /></button>
-                              <span className="w-6 text-center text-sm font-semibold">{i.quantity}</span>
-                              <button aria-label="Increase" onClick={() => setQuantity(i.key, i.quantity + 1)} className="grid h-7 w-7 place-items-center"><Plus className="h-3.5 w-3.5" /></button>
-                            </div>
-                            <motion.span key={i.price * i.quantity} initial={{ scale: 1.2 }} animate={{ scale: 1 }} className="font-display font-bold">
-                              {formatPrice(i.price * i.quantity)}
-                            </motion.span>
-                          </div>
-                        </div>
-                      </motion.li>
-                    ))}
-                  </AnimatePresence>
-                </ul>
-
-                <footer className="space-y-3 border-t border-roast/10 bg-white p-4">
-                  <div className="flex items-center justify-between font-display text-lg font-bold">
-                    <span>Total</span><span>{formatPrice(total)}</span>
-                  </div>
-                  <button onClick={() => setStep('details')} className="btn-green w-full">Place Order (COD / Online)</button>
-                  <a
-                    href={buildWhatsAppOrderUrl(items)}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="btn w-full bg-[#25D366] text-white hover:brightness-95"
-                  >
-                    <MessageCircle className="h-5 w-5" /> Order via WhatsApp
-                  </a>
-                  <p className="text-center text-xs text-roast/60">Delivery charges, if any, are confirmed when we contact you.</p>
-                </footer>
-              </>
-            ) : (
-              <form onSubmit={placeOrder} className="flex flex-1 flex-col overflow-y-auto">
-                <div className="flex-1 space-y-3 p-5">
-                  <input required className="input" placeholder="Full name" value={form.name} onChange={set('name')} autoComplete="name" />
-                  <input required className="input" placeholder="Phone number" inputMode="tel" pattern="[0-9+\s\-]{10,15}" title="Enter a valid phone number" value={form.phone} onChange={set('phone')} autoComplete="tel" />
-                  <input className="input" type="email" placeholder="Email (optional)" value={form.email} onChange={set('email')} autoComplete="email" />
-                  <textarea required className="input min-h-24" placeholder="Full delivery address" value={form.address} onChange={set('address')} autoComplete="street-address" />
-                  <div className="grid grid-cols-2 gap-3">
-                    <input className="input" placeholder="City" value={form.city} onChange={set('city')} autoComplete="address-level2" />
-                    <input className="input" placeholder="Pincode" inputMode="numeric" value={form.pincode} onChange={set('pincode')} autoComplete="postal-code" />
-                  </div>
-
-                  <fieldset className="grid grid-cols-2 gap-3 pt-1">
-                    <legend className="mb-2 text-xs font-bold uppercase tracking-wider text-roast-light">Payment</legend>
-                    {[['COD', 'Cash on delivery'], ['ONLINE', 'Online (UPI link)']].map(([v, label]) => (
-                      <label key={v} className={`cursor-pointer rounded-xl border-2 px-3 py-2.5 text-center text-sm font-semibold transition ${form.paymentMethod === v ? 'border-forest bg-forest-50' : 'border-roast/15'}`}>
-                        <input type="radio" name="pay" className="sr-only" checked={form.paymentMethod === v} onChange={() => setForm((f) => ({ ...f, paymentMethod: v }))} />
-                        {label}
-                      </label>
-                    ))}
-                  </fieldset>
-                  {form.paymentMethod === 'ONLINE' && (
-                    <p className="rounded-lg bg-gold/20 p-3 text-xs">We will send you a payment link on WhatsApp after you place the order.</p>
-                  )}
-                  {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+              {items.length === 0 ? (
+                <div className="flex flex-1 flex-col items-center justify-center gap-3 p-8 text-center">
+                  <ShoppingBag className="h-14 w-14 text-roast/25" />
+                  <p className="font-display text-lg font-bold text-forest-dark">
+                    Your cart is empty
+                  </p>
+                  <p className="text-sm text-roast/70">
+                    Add a few dry-roasted pouches and they will show up here.
+                  </p>
+                  <Link to="/shop" onClick={close} className="btn-green mt-2">
+                    Browse products
+                  </Link>
                 </div>
+              ) : (
+                <>
+                  {/* Free delivery progress meter */}
+                  <div className="border-b border-roast/10 bg-[#F4F8F2] px-5 py-3">
+                    <div className="mb-1.5 flex items-center justify-between text-[11px] font-semibold text-forest-dark">
+                      <span className="inline-flex items-center gap-1.5">
+                        <Truck className="h-3.5 w-3.5 text-[#1E5C22]" />
+                        {summary.qualifiesFree
+                          ? 'You unlocked FREE delivery!'
+                          : `Add ${formatPrice(summary.freeShippingRemaining)} more for FREE delivery`}
+                      </span>
+                      <span>{progressPct}%</span>
+                    </div>
+                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-forest/15">
+                      <motion.div
+                        initial={false}
+                        animate={{ width: `${progressPct}%` }}
+                        transition={{ duration: 0.45 }}
+                        className="h-full rounded-full bg-[#2E7D32]"
+                      />
+                    </div>
+                  </div>
 
-                <footer className="space-y-3 border-t border-roast/10 bg-white p-4">
-                  <div className="flex justify-between font-display text-lg font-bold"><span>Total</span><span>{formatPrice(total)}</span></div>
-                  <button type="submit" disabled={placing} className="btn-green w-full">
-                    {placing ? <><Loader2 className="h-5 w-5 animate-spin" /> Placing order…</> : 'Confirm order'}
-                  </button>
-                </footer>
-              </form>
-            )}
-          </motion.aside>
-        </>
-      )}
-    </AnimatePresence>
+                  {/* Line items */}
+                  <ul className="flex-1 space-y-3 overflow-y-auto p-4">
+                    <AnimatePresence initial={false}>
+                      {items.map((i) => (
+                        <motion.li
+                          key={i.key}
+                          layout
+                          initial={{ opacity: 0, x: 30 }}
+                          animate={{ opacity: 1, x: 0 }}
+                          exit={{ opacity: 0, x: 30, height: 0, marginBottom: 0 }}
+                          className="flex gap-3 rounded-2xl border border-roast/10 bg-[#FBF9F4] p-3"
+                        >
+                          <div className="h-20 w-20 shrink-0 overflow-hidden rounded-xl bg-white ring-1 ring-forest/5">
+                            <PouchMockup
+                              product={{ name: i.name, image: i.image, category: i.category }}
+                              weightLabel={i.variantLabel}
+                            />
+                          </div>
+
+                          <div className="flex min-w-0 flex-1 flex-col">
+                            <div className="flex items-start justify-between gap-2">
+                              <p className="font-display text-sm font-bold leading-tight text-forest-dark">
+                                {i.name}
+                              </p>
+                              <button
+                                type="button"
+                                onClick={() => remove(i.key)}
+                                aria-label={`Remove ${i.name}`}
+                                className="text-roast/45 transition hover:text-red-600"
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </button>
+                            </div>
+
+                            <select
+                              value={i.variantId}
+                              onChange={(e) => switchVariant(i.key, e.target.value)}
+                              aria-label={`Pack size for ${i.name}`}
+                              className="mt-1 w-fit rounded-lg border border-roast/15 bg-white px-2 py-0.5 text-[11px] font-semibold text-forest-dark"
+                            >
+                              {i.variants.map((v) => (
+                                <option key={v._id} value={v._id}>
+                                  {v.label} — {formatPrice(v.price)}
+                                </option>
+                              ))}
+                            </select>
+
+                            <p className="mt-1 text-[11px] font-semibold text-[#1E5C22]">
+                              {formatPrice(i.price)} × {i.quantity} ={' '}
+                              {formatPrice(i.price * i.quantity)}
+                            </p>
+
+                            <div className="mt-1.5 flex items-center rounded-lg border border-roast/20 bg-white w-fit">
+                              <button
+                                type="button"
+                                aria-label="Decrease quantity"
+                                onClick={() => setQuantity(i.key, i.quantity - 1)}
+                                className="grid h-7 w-7 place-items-center text-forest-dark hover:bg-forest/5"
+                              >
+                                <Minus className="h-3.5 w-3.5" />
+                              </button>
+                              <span className="w-7 text-center text-xs font-bold text-forest-dark">
+                                {i.quantity}
+                              </span>
+                              <button
+                                type="button"
+                                aria-label="Increase quantity"
+                                onClick={() => setQuantity(i.key, i.quantity + 1)}
+                                className="grid h-7 w-7 place-items-center text-forest-dark hover:bg-forest/5"
+                              >
+                                <Plus className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          </div>
+                        </motion.li>
+                      ))}
+                    </AnimatePresence>
+                  </ul>
+
+                  {/* Sticky summary + pincode + Proceed to Checkout */}
+                  <footer className="space-y-3 border-t border-roast/10 bg-white px-5 py-4">
+                    <div className="flex items-center justify-between text-xs font-semibold text-roast/80">
+                      <span>Subtotal</span>
+                      <span className="font-bold text-forest-dark">
+                        {formatPrice(summary.subtotal)}
+                      </span>
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="cart-pincode"
+                        className="mb-1 block text-xs font-bold text-forest-dark"
+                      >
+                        Delivery Pincode <span className="text-[#C45328]">*</span>
+                      </label>
+                      <input
+                        id="cart-pincode"
+                        type="text"
+                        inputMode="numeric"
+                        maxLength={6}
+                        value={pincode}
+                        onChange={(e) => setPincode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                        placeholder="Enter 6-digit pincode"
+                        className="input !py-2 text-xs"
+                      />
+                    </div>
+
+                    <dl className="space-y-1 text-xs text-roast/80">
+                      <div className="flex justify-between">
+                        <dt>Total Weight</dt>
+                        <dd className="font-semibold text-forest-dark">
+                          {summary.totalWeightKg} kg
+                        </dd>
+                      </div>
+                      <div className="flex justify-between">
+                        <dt>GST (5%)</dt>
+                        <dd className="font-semibold text-forest-dark">
+                          {formatPrice(summary.gst)}
+                        </dd>
+                      </div>
+                      <div className="flex justify-between">
+                        <dt>Delivery Charge ({summary.zone})</dt>
+                        <dd className="font-semibold text-[#1E5C22]">
+                          {summary.deliveryCharge === 0
+                            ? 'FREE'
+                            : formatPrice(summary.deliveryCharge)}
+                        </dd>
+                      </div>
+                    </dl>
+
+                    <p className="flex items-start gap-1.5 text-[10px] leading-snug text-roast/65">
+                      <Info className="mt-0.5 h-3 w-3 shrink-0" />
+                      Actual delivery cost is calculated based on your pincode &amp; total weight.
+                    </p>
+
+                    <div className="flex items-baseline justify-between border-t border-roast/10 pt-2">
+                      <span className="font-display text-base font-extrabold text-forest-dark">
+                        Total
+                      </span>
+                      <span className="font-display text-xl font-extrabold text-[#1E5C22]">
+                        {formatPrice(summary.total)}
+                      </span>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={openCheckout}
+                      className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#2E7D32] font-display text-sm font-bold text-white shadow-sm transition hover:bg-[#1E5C22]"
+                    >
+                      <CreditCard className="h-4 w-4" />
+                      Proceed to Checkout
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={clear}
+                      className="flex h-9 w-full items-center justify-center gap-1.5 rounded-xl border border-roast/20 bg-white text-xs font-semibold text-roast/80 transition hover:border-red-300 hover:bg-red-50 hover:text-red-700"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      Clear Cart
+                    </button>
+                  </footer>
+                </>
+              )}
+            </motion.aside>
+          </>
+        )}
+      </AnimatePresence>
+
+      <CheckoutModal
+        isOpen={stage === 'checkout'}
+        onClose={() => setStage('none')}
+        items={items}
+        initialPincode={pincode}
+        onProceedToPayment={handleProceedToPayment}
+      />
+
+      <PaymentModal
+        isOpen={stage === 'payment'}
+        onClose={closeAllModals}
+        onBack={() => setStage('checkout')}
+        onOrderComplete={handleOrderComplete}
+        items={items}
+        customer={checkoutData.customer}
+        summary={checkoutData.summary || summary}
+      />
+    </>
   );
 }

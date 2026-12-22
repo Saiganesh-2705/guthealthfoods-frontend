@@ -12,6 +12,14 @@ export const BRAND = {
   facebook: 'https://www.facebook.com/',
 };
 
+export const CHECKOUT_CONFIG = {
+  gstRate: 0.05,
+  freeShippingThreshold: 999,
+  // Optional payment gateway env vars (never commit secrets to frontend)
+  upiId: import.meta.env.VITE_UPI_ID || '',
+  razorpayKeyId: import.meta.env.VITE_RAZORPAY_KEY_ID || '',
+};
+
 export const CATEGORIES = [
   { id: 'all', label: 'All' },
   { id: 'roasted', label: 'Roasted Nuts & Mixes' },
@@ -21,4 +29,4 @@ export const CATEGORIES = [
 
 export const API_URL = import.meta.env.VITE_API_URL || '';
 
-export const formatPrice = (n) => `₹${Number(n).toLocaleString('en-IN')}`;
+export const formatPrice = (n) => `₹${Math.round(Number(n) || 0).toLocaleString('en-IN')}`;
